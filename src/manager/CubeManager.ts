@@ -7,6 +7,8 @@ import { applyMove, type Move } from "../engine/MoveEngine";
 import { RubikCube } from "../cube/RubikCube";
 import { AnimationController } from "../animation/AnimationController";
 
+import { generateScramble, scrambleCube } from "../engine/Scramble";
+
 export class CubeManager {
   private state: CubeState;
 
@@ -85,5 +87,32 @@ export class CubeManager {
    */
   public getState(): CubeState {
     return structuredClone(this.state);
+  }
+
+  public setState(state: CubeState): void {
+    this.state = structuredClone(state);
+    this.cube.setState(this.state);
+  }
+
+  /**
+   * Scramblează cubul prin mutări animate, în ordine.
+   */
+  public scramble(numberOfMoves = 25): Promise<Move[]> {
+    const moves = generateScramble(numberOfMoves);
+
+    const operation = this.enqueue(async () => {
+      for (const move of moves) {
+        await this.executeMove(move);
+      }
+    });
+
+    return operation.then(() => moves);
+  }
+
+  /**
+   * Creează o stare scrambled pornind de la cubul rezolvat.
+   */
+  public createScrambledState(numberOfMoves = 25): CubeState {
+    return scrambleCube(createSolvedCube(), numberOfMoves);
   }
 }
