@@ -70,6 +70,21 @@ export class RubikCube {
     this.syncVisuals();
   }
 
+  public resetPhysical(): void {
+    for (const cubie of this.getCubies()) {
+      cubie.position = { ...cubie.initialPosition };
+
+      cubie.mesh.position.set(
+        cubie.initialPosition.x,
+        cubie.initialPosition.y,
+        cubie.initialPosition.z,
+      );
+
+      cubie.mesh.quaternion.identity();
+      cubie.mesh.rotation.set(0, 0, 0);
+    }
+  }
+
   /**
    * Citește culoarea din matricea unei fețe,
    * folosind coordonatele cubiei.
@@ -123,48 +138,57 @@ export class RubikCube {
    * pornind de la CubeState.
    */
   private syncVisuals(): void {
+    const localNormals = [
+      new THREE.Vector3(1, 0, 0), // +X
+      new THREE.Vector3(-1, 0, 0), // -X
+      new THREE.Vector3(0, 1, 0), // +Y
+      new THREE.Vector3(0, -1, 0), // -Y
+      new THREE.Vector3(0, 0, 1), // +Z
+      new THREE.Vector3(0, 0, -1), // -Z
+    ];
+
     for (const cubie of this.getCubies()) {
       const { x, y, z } = cubie.position;
 
-      // Resetăm toate fețele la culoarea interioară.
       cubie.resetMaterials();
 
-      // +X = R
-      if (x === 1) {
-        const color = this.getFaceColor("R", x, y, z);
-        cubie.setMaterialColor(MATERIAL_INDEX.R, COLOR_HEX[color]);
-      }
+      for (let i = 0; i < localNormals.length; i++) {
+        // Transformăm normala locală în direcție globală.
+        const normal = localNormals[i]
+          .clone()
+          .applyQuaternion(cubie.mesh.quaternion);
 
-      // -X = L
-      if (x === -1) {
-        const color = this.getFaceColor("L", x, y, z);
-        cubie.setMaterialColor(MATERIAL_INDEX.L, COLOR_HEX[color]);
-      }
+        normal.set(
+          Math.round(normal.x),
+          Math.round(normal.y),
+          Math.round(normal.z),
+        );
 
-      // +Y = U
-      if (y === 1) {
-        const color = this.getFaceColor("U", x, y, z);
-        cubie.setMaterialColor(MATERIAL_INDEX.U, COLOR_HEX[color]);
-      }
+        const face = this.normalToFace(normal);
 
-      // -Y = D
-      if (y === -1) {
-        const color = this.getFaceColor("D", x, y, z);
-        cubie.setMaterialColor(MATERIAL_INDEX.D, COLOR_HEX[color]);
-      }
+        if (!face) continue;
 
-      // +Z = F
-      if (z === 1) {
-        const color = this.getFaceColor("F", x, y, z);
-        cubie.setMaterialColor(MATERIAL_INDEX.F, COLOR_HEX[color]);
-      }
+        // Verificăm dacă stickerul este pe suprafața exterioară.
+        const isOnSurface = x * normal.x + y * normal.y + z * normal.z === 1;
 
-      // -Z = B
-      if (z === -1) {
-        const color = this.getFaceColor("B", x, y, z);
-        cubie.setMaterialColor(MATERIAL_INDEX.B, COLOR_HEX[color]);
+        if (!isOnSurface) continue;
+
+        const color = this.getFaceColor(face, x, y, z);
+
+        cubie.setMaterialColor(i, COLOR_HEX[color]);
       }
     }
+  }
+
+  private normalToFace(normal: THREE.Vector3): FaceName | null {
+    if (normal.x === 1) return "R";
+    if (normal.x === -1) return "L";
+    if (normal.y === 1) return "U";
+    if (normal.y === -1) return "D";
+    if (normal.z === 1) return "F";
+    if (normal.z === -1) return "B";
+
+    return null;
   }
 
   public dispose(): void {

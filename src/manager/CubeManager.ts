@@ -2,58 +2,88 @@ import { createSolvedCube } from "../domain/CubeState";
 
 import type { CubeState } from "../domain/types";
 
-import { applyMove, applyMoves, type Move } from "../engine/MoveEngine";
+import { applyMove, type Move } from "../engine/MoveEngine";
 
 import { RubikCube } from "../cube/RubikCube";
+import { AnimationController } from "../animation/AnimationController";
 
 export class CubeManager {
   private state: CubeState;
 
+  private readonly animationController: AnimationController;
+
+  private queue: Promise<void> = Promise.resolve();
+
   constructor(private readonly cube: RubikCube) {
     this.state = createSolvedCube();
 
-    // Sincronizăm reprezentarea 3D cu starea inițială.
+    this.animationController = new AnimationController(cube);
+
     this.cube.setState(this.state);
+  }
+
+  /**
+   * Adaugă o operație în coada de execuție.
+   */
+  private enqueue(operation: () => Promise<void>): Promise<void> {
+    const result = this.queue.then(operation);
+
+    // O eroare nu trebuie să blocheze permanent coada.
+    this.queue = result.catch((error) => {
+      console.error("Cube operation failed:", error);
+    });
+
+    return result;
   }
 
   /**
    * Execută o singură mutare.
    */
-  public move(move: Move): void {
-    this.state = applyMove(this.state, move);
-
-    this.sync();
+  public move(move: Move): Promise<void> {
+    return this.enqueue(() => this.executeMove(move));
   }
 
   /**
-   * Execută o secvență de mutări.
+   * Execută o secvență de mutări, în ordine.
    */
-  public moves(moves: Move[]): void {
-    this.state = applyMoves(this.state, moves);
-
-    this.sync();
+  public moves(moves: Move[]): Promise<void> {
+    return this.enqueue(async () => {
+      for (const move of moves) {
+        await this.executeMove(move);
+      }
+    });
   }
 
   /**
-   * Resetează cubul la starea rezolvată.
+   * Calculează următoarea stare, animează mutarea
+   * și sincronizează reprezentarea vizuală.
    */
-  public reset(): void {
-    this.state = createSolvedCube();
+  private async executeMove(move: Move): Promise<void> {
+    const nextState = applyMove(this.state, move);
 
-    this.sync();
+    await this.animationController.animateMove(move);
+
+    this.state = nextState;
+
+    this.cube.setState(this.state);
   }
 
   /**
-   * Returnează starea logică actuală.
+   * Resetează atât starea logică, cât și pozițiile fizice.
+   */
+  public reset(): Promise<void> {
+    return this.enqueue(async () => {
+      this.state = createSolvedCube();
+
+      this.cube.resetPhysical();
+      this.cube.setState(this.state);
+    });
+  }
+
+  /**
+   * Returnează o copie a stării actuale.
    */
   public getState(): CubeState {
     return structuredClone(this.state);
-  }
-
-  /**
-   * Sincronizează starea logică și reprezentarea 3D.
-   */
-  private sync(): void {
-    this.cube.setState(this.state);
   }
 }
