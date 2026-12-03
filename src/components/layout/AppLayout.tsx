@@ -1,5 +1,5 @@
 import { CubeCanvas } from "./CubeCanvas";
-import { Sidebar } from "./Sidebar";
+import { Sidebar } from "./sidebar";
 
 export function AppLayout() {
   return (
