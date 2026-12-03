@@ -95,15 +95,27 @@ export class CubeManager {
   }
 
   /**
-   * Scramblează cubul prin mutări animate, în ordine.
+   * Scramblează cubul, cu mutări animate sau instantaneu.
    */
-  public scramble(numberOfMoves = 25): Promise<Move[]> {
+  public scramble(numberOfMoves = 25, animate = true): Promise<Move[]> {
     const moves = generateScramble(numberOfMoves);
 
     const operation = this.enqueue(async () => {
-      for (const move of moves) {
-        await this.executeMove(move);
+      if (animate) {
+        for (const move of moves) {
+          await this.executeMove(move);
+        }
+
+        return;
       }
+
+      this.state = moves.reduce(
+        (currentState, move) => applyMove(currentState, move),
+        this.state,
+      );
+
+      this.cube.resetPhysical();
+      this.cube.setState(this.state);
     });
 
     return operation.then(() => moves);
